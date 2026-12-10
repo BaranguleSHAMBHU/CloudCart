@@ -1,6 +1,6 @@
 # CloudCart - Cloud-Native E-Commerce Platform
 
-CloudCart is a modern, production-ready e-commerce backend built with Java 21 and Spring Boot 4.x. Designed with a microservices-ready architecture, it utilizes an event-driven asynchronous checkout flow, distributed caching, and cloud object storage to deliver high performance and scalability. 
+CloudCart is a modern e-commerce backend in development built with Java 21 and Spring Boot 4.x. Designed with a microservices-ready architecture, it utilizes an event-driven asynchronous checkout flow, distributed caching, and cloud object storage to deliver high performance and scalability. 
 
 ## 🏗️ Architecture & Tech Stack
 
@@ -38,12 +38,17 @@ CloudCart is a modern, production-ready e-commerce backend built with Java 21 an
 ### Phase 5: Event-Driven Architecture (Completed)
 - [x] **Message Broker Setup:** Containerized Apache Kafka (KRaft mode) via Docker Compose (`cloudcart-kafka`).
 - [x] **Asynchronous Checkout Flow:** Transitioned order placement into an event-driven model publishing `OrderCreatedEvent` payloads using type-safe `KafkaTemplate` configurations.
-- [x] **Transactional Integrity:** Aligned JPA transaction boundaries and explicit cart item deletion (`cartItemRepository.deleteAll()`) to prevent delayed-flush relational conflicts and ensure database-to-broker reliability.
+- [x] **Transactional Integrity:** Aligned JPA transaction boundaries and explicit cart item deletion (`cartItemRepository.deleteAll()`) to prevent delayed-flush relational conflicts and improve database transaction consistency; broker delivery still needs an outbox.
 
-### Phase 6: External Integrations (Upcoming)
-- [ ] **Notification Service:** Independent Kafka consumer module to listen for `OrderCreatedEvent` and trigger asynchronous email notifications.
-- [ ] **Payment Gateway Integration:** Secure payment intent generation and webhook listening via Stripe or Razorpay.
-- [ ] **Webhook Validation:** Cryptographic verification of payment success before advancing the `OrderStatus` to `PAID`.
+### Phase 6: External Integrations (Implemented in source; verification pending)
+- [x] Razorpay order creation and persisted gateway IDs.
+- [x] Signed webhook processing, exact amount/currency validation, retry-safe payment transitions.
+- [x] Expiring stock reservations and late-payment review state.
+- [x] Confirmation notification and cache eviction after database commit.
+- [ ] Compile, run automated tests, and complete a real Razorpay test-mode checkout.
+- [ ] Reconciliation/refunds for late captures, durable outbox and delivery retries.
+
+See [Phase 6 testing guide](PHASE6.md) for setup, migrations and remaining work.
 
 ### Phase 7: Microservices Extraction (Future Scope)
 - [ ] **API Gateway:** Implement Spring Cloud Gateway for centralized routing and rate limiting.
@@ -70,11 +75,7 @@ CloudCart is a modern, production-ready e-commerce backend built with Java 21 an
 *   PostgreSQL 18
 
 **2. Environment Variables**
-Create a `.env` file in the root directory:
-```env
-DB_URL=jdbc:postgresql://localhost:5432/cloudcart_db
-DB_USERNAME=your_db_user
-DB_PASSWORD=your_db_password
-JWT_SECRET=your_base64_encoded_secure_secret_key
-AWS_ACCESS_KEY=your_aws_access_key
-AWS_SECRET_KEY=your_aws_secret_key
+Copy `.env.example` to `.env` and supply your own credentials. Use Razorpay test mode. Never commit the `.env` file. PostgreSQL currently uses local development settings in `application.yml`.
+
+**3. Start infrastructure and backend**
+Start local PostgreSQL with a `cloudcart_db` database, then run `docker compose up -d` for Kafka and Redis. Run `./mvnw spring-boot:run` (Windows: `mvnw.cmd spring-boot:run`). See [PHASE6.md](PHASE6.md) for the updated payment test plan and migration notes.

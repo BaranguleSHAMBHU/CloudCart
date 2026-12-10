@@ -5,11 +5,16 @@ import com.example.cloud_cart.dto.OrderResponseDto;
 import com.example.cloud_cart.entity.*;
 import com.example.cloud_cart.repository.*;
 import com.example.cloud_cart.service.OrderService;
+import com.example.cloud_cart.service.PaymentService;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.example.cloud_cart.producer.OrderEventProducer;
-import com.example.cloud_cart.event.OrderCreatedEvent;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.beans.factory.annotation.Value;
+import com.example.cloud_cart.event.InventoryChangedEvent;
+import com.razorpay.RazorpayException;
+
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -26,7 +31,10 @@ public class OrderServiceImpl implements OrderService {
     private final CartRepository cartRepository;
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
-    private final OrderEventProducer orderEventProducer;
+    private final ApplicationEventPublisher events;
+    private final PaymentService paymentService;
+    @Value("${cloudcart.payment.reservation-minutes:30}")
+    private long reservationMinutes = 30;
 
     @Override
     @Transactional
@@ -34,7 +42,7 @@ public class OrderServiceImpl implements OrderService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        Cart cart = cartRepository.findByUserId(user.getUserId())
+        Cart cart = cartRepository.lockByUserId(user.getUserId())
                 .orElseThrow(() -> new RuntimeException("Cart not found"));
 
         if (cart.getItems().isEmpty()) {
@@ -44,7 +52,7 @@ public class OrderServiceImpl implements OrderService {
         Order order = new Order();
         order.setUserId(user.getUserId());
         order.setStatus(OrderStatus.PENDING);
-        order.setCreatedAt(LocalDateTime.now());
+        order.setCreatedAt(LocalDateTime.now(java.time.Clock.systemUTC()));
 
         BigDecimal totalAmount = BigDecimal.ZERO;
 
@@ -52,6 +60,9 @@ public class OrderServiceImpl implements OrderService {
             Product product = productRepository.findById(cartItem.getProductId())
                     .orElseThrow(() -> new RuntimeException("Product not found"));
 
+            if (cartItem.getQuantity() == null || cartItem.getQuantity() <= 0 || product.getPrice().signum() <= 0) {
+                throw new IllegalArgumentException("Invalid item quantity or price");
+            }
             if (product.getAvailableQuantity() < cartItem.getQuantity()) {
                 throw new RuntimeException("Insufficient stock for product: " + product.getName());
             }
@@ -71,20 +82,23 @@ public class OrderServiceImpl implements OrderService {
         }
 
         order.setTotalAmount(totalAmount);
-        Order savedOrder = orderRepository.save(order);
-
-        // Clear the cart after placing the order
+        // Flush inventory and the local order before contacting the gateway.
+        Order savedOrder = orderRepository.saveAndFlush(order);
+        try {
+            String gatewayId = paymentService.createRazorpayOrder(savedOrder.getOrderId(), totalAmount);
+            if (gatewayId == null || gatewayId.isBlank()) {
+                throw new IllegalStateException("Razorpay returned no order ID");
+            }
+            savedOrder.setRazorpayOrderId(gatewayId);
+            savedOrder.setPaymentExpiresAt(LocalDateTime.now(java.time.Clock.systemUTC())
+                    .plusMinutes(reservationMinutes));
+        } catch (RazorpayException e) {
+            throw new IllegalStateException("Failed to initiate payment", e);
+        }
+        // Preserve the existing explicit deletion + orphan removal strategy.
         cartItemRepository.deleteAll(cart.getItems());
         cart.getItems().clear();
-        cartRepository.save(cart);
-
-        OrderCreatedEvent event = new OrderCreatedEvent(
-                savedOrder.getOrderId(),
-                user.getUserId(),
-                savedOrder.getTotalAmount(),
-                user.getEmail()
-        );
-        orderEventProducer.sendOrderCreatedEvent(event);
+        events.publishEvent(new InventoryChangedEvent());
         return mapToResponseDto(savedOrder);
     }
 
@@ -106,6 +120,10 @@ public class OrderServiceImpl implements OrderService {
         dto.setTotalAmount(order.getTotalAmount());
         dto.setStatus(order.getStatus().name());
         dto.setCreatedAt(order.getCreatedAt());
+        dto.setRazorpayOrderId(order.getRazorpayOrderId());
+        dto.setRazorpayPaymentId(order.getRazorpayPaymentId());
+        dto.setPaymentExpiresAt(order.getPaymentExpiresAt());
+        dto.setPaidAt(order.getPaidAt());
 
         List<OrderItemResponseDto> itemDtos = new ArrayList<>();
         for (OrderItem item : order.getItems()) {

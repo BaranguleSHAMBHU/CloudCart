@@ -52,6 +52,18 @@ spring:
           auth: true
           starttls:
             enable: true
+  
+razorpay:
+  key:
+    id: ${RAZORPAY_KEY_ID}
+    secret: ${RAZORPAY_KEY_SECRET}
+  webhook:
+    secret: ${RAZORPAY_WEBHOOK_SECRET}
 
 server:
   port: 8080
+
+cloudcart:
+  payment:
+    reservation-minutes: 30
+    expiry-check-ms: 60000

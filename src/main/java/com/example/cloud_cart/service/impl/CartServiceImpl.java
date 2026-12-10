@@ -34,6 +34,9 @@ public class CartServiceImpl implements CartService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
+        if (dto.getQuantity() == null || dto.getQuantity() <= 0 || dto.getProductId() == null) {
+            throw new IllegalArgumentException("Product ID and positive quantity are required");
+        }
         Product product = productRepository.findById(dto.getProductId())
                 .orElseThrow(() -> new RuntimeException("Product not found"));
 
@@ -41,7 +44,7 @@ public class CartServiceImpl implements CartService {
             throw new RuntimeException("Not enough stock available");
         }
 
-        Cart cart = cartRepository.findByUserId(user.getUserId())
+        Cart cart = cartRepository.lockByUserId(user.getUserId())
                 .orElseGet(() -> {
                     Cart newCart = new Cart();
                     newCart.setUserId(user.getUserId());
@@ -53,7 +56,11 @@ public class CartServiceImpl implements CartService {
                 .findFirst();
 
         if (existingItem.isPresent()) {
-            existingItem.get().setQuantity(existingItem.get().getQuantity() + dto.getQuantity());
+            int quantity = Math.addExact(existingItem.get().getQuantity(), dto.getQuantity());
+            if (quantity > product.getAvailableQuantity()) {
+                throw new IllegalArgumentException("Not enough stock available");
+            }
+            existingItem.get().setQuantity(quantity);
         } else {
             CartItem newItem = new CartItem();
             newItem.setCart(cart);

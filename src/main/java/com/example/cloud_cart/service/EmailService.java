@@ -10,6 +10,8 @@ import java.math.BigDecimal;
 public class EmailService {
 
     private final JavaMailSender mailSender;
+    @org.springframework.beans.factory.annotation.Value("${spring.mail.username}")
+    private String sender;
 
     // Explicit constructor instead of relying on @RequiredArgsConstructor
     public EmailService(JavaMailSender mailSender) {
@@ -18,12 +20,12 @@ public class EmailService {
 
     public void sendOrderConfirmationEmail(String toEmail, Long orderId, BigDecimal totalAmount) {
         SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom("mailSenderUsername");
+        message.setFrom(sender);
         message.setTo(toEmail);
         message.setSubject("CloudCart Order Confirmation - Order #" + orderId);
         message.setText("Thank you for your purchase!\n\n" +
                 "Your order #" + orderId + " has been successfully placed.\n" +
-                "Total Amount: $" + totalAmount + "\n\n" +
+                "Total Amount: INR " + totalAmount + "\n\n" +
                 "We will notify you once it ships.");
 
         

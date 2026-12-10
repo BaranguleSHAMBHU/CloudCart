@@ -12,4 +12,8 @@ public class OrderResponseDto {
     private String status;
     private LocalDateTime createdAt;
     private List<OrderItemResponseDto> items;
+    private String razorpayOrderId;
+    private String razorpayPaymentId;
+    private LocalDateTime paymentExpiresAt;
+    private LocalDateTime paidAt;
 }

@@ -7,6 +7,7 @@ import org.springframework.kafka.annotation.EnableKafka;
 
 import io.github.cdimascio.dotenv.Dotenv;
 
+@org.springframework.scheduling.annotation.EnableScheduling
 @EnableCaching
 @EnableKafka
 @SpringBootApplication(scanBasePackages = "com.example.cloud_cart")

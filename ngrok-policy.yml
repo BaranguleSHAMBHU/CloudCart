@@ -1,0 +1,8 @@
+on_http_request:
+  - expressions:
+      - "req.url.path != '/api/webhooks/payments/razorpay' || req.method != 'POST'"
+    actions:
+      - type: custom-response
+        config:
+          status_code: 403
+          body: "Forbidden"
